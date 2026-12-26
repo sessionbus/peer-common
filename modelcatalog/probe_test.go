@@ -40,9 +40,20 @@ func TestCatalogNativeProcess(t *testing.T) {
 				},
 			})
 		}
-	case "oversize":
+	case "stdout-limit":
+		_, _ = fmt.Print(strings.Repeat("x", OutputLimit))
+	case "stderr-limit":
+		_, _ = fmt.Fprint(os.Stderr, strings.Repeat("x", OutputLimit))
+		fmt.Println("catalog")
+	case "stdout-overflow":
 		_, _ = fmt.Print(strings.Repeat("x", OutputLimit+1))
+		fallthrough
 	case "hold":
+		for {
+			time.Sleep(time.Second)
+		}
+	case "stderr-overflow":
+		_, _ = fmt.Fprint(os.Stderr, strings.Repeat("x", OutputLimit+1))
 		for {
 			time.Sleep(time.Second)
 		}
@@ -70,16 +81,54 @@ func TestCatalogProbeBounds(t *testing.T) {
 	if err != nil || string(out) != "local-only\n" {
 		t.Fatalf("bound environment: %q, %v", out, err)
 	}
-	if out, err := Output(query(ctx, "oversize")); err == nil || out != nil {
-		t.Fatalf("out-of-bound output accepted, %d bytes", len(out))
-	}
 	result, err := Control(ctx, query(ctx, "control"), "initialize", "get_available_models")
 	if err != nil || string(result) != `{"subtype":"get_available_models"}` {
 		t.Fatalf("native control result %s, %v", result, err)
 	}
 	deadline, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 	defer cancel()
+	started := time.Now()
 	if out, err := Control(deadline, query(deadline, "hold"), "initialize"); err == nil || out != nil {
 		t.Fatalf("timed-out native control returned %s, %v", out, err)
+	}
+	if elapsed := time.Since(started); elapsed >= 2*time.Second {
+		t.Fatalf("native control did not return promptly after timeout: %s", elapsed)
+	}
+}
+
+func TestCatalogOutputLimit(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		stream string
+		want   string
+	}{
+		{"stdout", strings.Repeat("x", OutputLimit)},
+		{"stderr", "catalog\n"},
+	} {
+		t.Run(tc.stream+"/exact", func(t *testing.T) {
+			cmd := Command(t.Context(), exe, "-test.run=^TestCatalogNativeProcess$", "--", tc.stream+"-limit")
+			out, err := Output(cmd)
+			if err != nil || string(out) != tc.want {
+				t.Fatalf("exact-limit probe returned %d bytes, %v", len(out), err)
+			}
+		})
+		t.Run(tc.stream+"/overflow", func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			cmd := Command(ctx, exe, "-test.run=^TestCatalogNativeProcess$", "--", tc.stream+"-overflow")
+			out, err := Output(cmd)
+			if err == nil || err.Error() != "native model catalog command failed" || out != nil {
+				t.Fatalf("overflow returned %d bytes, %v", len(out), err)
+			}
+			if ctx.Err() != nil {
+				t.Fatal("overflow waited for the external timeout")
+			}
+			if cmd.ProcessState == nil || cmd.ProcessState.Success() {
+				t.Fatalf("overflowing process was not reaped with failure: %v", cmd.ProcessState)
+			}
+		})
 	}
 }

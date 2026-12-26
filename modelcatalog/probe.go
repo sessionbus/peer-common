@@ -20,22 +20,26 @@ import (
 
 const OutputLimit = 1 << 20
 
+const pipeWaitDelay = time.Second
+
 // Command inherits the service's native configuration without its bus binding.
 func Command(ctx context.Context, path string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		return strings.HasPrefix(entry, "SESSIONBUS_")
 	})
-	cmd.WaitDelay = time.Second
+	cmd.WaitDelay = pipeWaitDelay
 	return cmd
 }
 
 type limitedOutput struct {
-	buffer bytes.Buffer
+	buffer   bytes.Buffer
+	overflow func()
 }
 
 func (b *limitedOutput) Write(p []byte) (int, error) {
 	if len(p) > OutputLimit-b.buffer.Len() {
+		b.overflow()
 		return 0, errors.New("native model catalog output limit exceeded")
 	}
 	return b.buffer.Write(p)
@@ -44,7 +48,12 @@ func (b *limitedOutput) Write(p []byte) (int, error) {
 // Output collects a utility's complete output. It does not expose errors or
 // diagnostics from native stdout/stderr as Sessionbus result data.
 func Output(cmd *exec.Cmd) ([]byte, error) {
-	var stdout, stderr limitedOutput
+	if cmd.WaitDelay == 0 {
+		cmd.WaitDelay = pipeWaitDelay
+	}
+	// A copier error alone leaves Run waiting for a child that stays alive.
+	stop := func() { _ = cmd.Process.Kill() }
+	stdout, stderr := limitedOutput{overflow: stop}, limitedOutput{overflow: stop}
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
 		return nil, errors.New("native model catalog command failed")
