@@ -37,7 +37,7 @@ func TestPublicSDKAndIndependentModuleBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"module github.com/sessionbus/peer-common\n", "github.com/antst/sessionbus/bus/sdk/go v0.5.17-0.20261226115629-3fc8749e6f2a\n"} {
+	for _, want := range []string{"module github.com/sessionbus/peer-common\n", "github.com/antst/sessionbus/bus/sdk/go v0.5.17\n"} {
 		if !bytes.Contains(data, []byte(want)) {
 			t.Fatalf("module missing %q", want)
 		}
