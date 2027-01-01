@@ -15,7 +15,7 @@ import (
 )
 
 func TestSharedRepositoryBoundary(t *testing.T) {
-	allowed := map[string]bool{".git": true, ".github": true, ".forgejo": true, ".gitignore": true, ".golangci.yml": true, "AGENTS.md": true, "LICENSE": true, "README.md": true, "architecture_test.go": true, "docs": true, "go.mod": true, "go.sum": true, "host": true, "mcp": true, "peerversion": true, "testsocket": true, "scripts": true}
+	allowed := map[string]bool{".git": true, ".github": true, ".forgejo": true, ".gitignore": true, ".golangci.yml": true, "AGENTS.md": true, "LICENSE": true, "README.md": true, "architecture_test.go": true, "docs": true, "go.mod": true, "go.sum": true, "host": true, "mcp": true, "modelcatalog": true, "peerversion": true, "testsocket": true, "scripts": true}
 	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
@@ -37,7 +37,7 @@ func TestPublicSDKAndIndependentModuleBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"module github.com/sessionbus/peer-common\n", "github.com/antst/sessionbus/bus/sdk/go v0.5.16\n"} {
+	for _, want := range []string{"module github.com/sessionbus/peer-common\n", "github.com/antst/sessionbus/bus/sdk/go v0.5.17\n"} {
 		if !bytes.Contains(data, []byte(want)) {
 			t.Fatalf("module missing %q", want)
 		}
